@@ -24,6 +24,7 @@
      const metadata={title:val('furTitle'),synopsis:val('synopsis'),originalLanguage:val('language'),genres:list('genres'),keywords:list('keywords'),rightsHolder:val('rightsHolder'),credits:val('credits').split('\n').filter(x=>x.trim()).map(x=>{const [name,role]=x.split('|');return {name:(name||'').trim(),role:(role||'').trim()}}),classifications:val('rating')||val('ratingSystem')?[{system:val('ratingSystem'),rating:val('rating'),assessment:val('assessment'),descriptors:list('descriptors'),authority:val('authority'),reference:val('ratingReference')}]:[],provenance:{aiUse:val('aiUse')}};
      try{Furo.Filmepage.declaration(p,creator,id);Furo.Filmepage.identification(p,{license,metadata});Furo.Filmepage.layout(spec,+form.elements.maxSide.value)}catch(err){status(err.message);return}
      p.furIdentity=Object.fromEntries(['creatorId','creatorName','furTitle','synopsis','license','language','genres','keywords','rightsHolder','ratingSystem','rating','descriptors','assessment','authority','ratingReference','aiUse','credits'].map(k=>[k,el[k].value]));
+     checkpoint();
      if(typeof window.showSaveFilePicker!=='function'){status('Filmepage requer navegador com gravação de arquivo local.');return}
      dialog.close();
      const controller=new AbortController();job=controller;open.disabled=true;cancel.hidden=false;
