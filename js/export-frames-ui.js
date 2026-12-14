@@ -2,7 +2,10 @@
 (function(){
  const dialog=$('framesDialog'),form=$('framesForm'),open=$('exportFrames'),cancel=$('cancelFrames');
  let job=null;
- open.onclick=()=>{if(job)return;form.elements.end.value=p.duration;form.elements.width.value=p.width;form.elements.height.value=p.height;dialog.showModal()};
+ const el=form.elements, val=n=>el[n].value.trim(), list=n=>val(n).split(',').map(x=>x.trim()).filter(Boolean);
+ function visibility(){const active=el.format.value==='filmepage';$('furIdentity').hidden=!active;el.creatorId.closest('label').hidden=!active;el.creatorName.closest('label').hidden=!active}
+ el.format.onchange=visibility;visibility();
+ open.onclick=()=>{if(job)return;const saved=p.furIdentity||{};for(const k of ['creatorId','creatorName','furTitle','synopsis','license','language','genres','keywords','rightsHolder','ratingSystem','rating','descriptors','assessment','authority','ratingReference','aiUse','credits']){el[k].value=saved[k]??({furTitle:p.name||'',language:'und',assessment:'self-declared',aiUse:'unknown'}[k]??'')};visibility();form.elements.end.value=p.duration;form.elements.width.value=p.width;form.elements.height.value=p.height;dialog.showModal()};
  cancel.onclick=()=>job?.abort();
  form.onsubmit=async e=>{
    e.preventDefault();
@@ -17,16 +20,19 @@
    if(format==='filmepage'){
      const creator={id:form.elements.creatorId.value.trim(),name:form.elements.creatorName.value.trim()};
      const id='filmepage.'+crypto.randomUUID();
-     try{Furo.Filmepage.declaration(p,creator,id);Furo.Filmepage.layout(spec,+form.elements.maxSide.value)}catch(err){status(err.message);return}
+     const license=val('license');
+     const metadata={title:val('furTitle'),synopsis:val('synopsis'),originalLanguage:val('language'),genres:list('genres'),keywords:list('keywords'),rightsHolder:val('rightsHolder'),credits:val('credits').split('\n').filter(x=>x.trim()).map(x=>{const [name,role]=x.split('|');return {name:(name||'').trim(),role:(role||'').trim()}}),classifications:val('rating')||val('ratingSystem')?[{system:val('ratingSystem'),rating:val('rating'),assessment:val('assessment'),descriptors:list('descriptors'),authority:val('authority'),reference:val('ratingReference')}]:[],provenance:{aiUse:val('aiUse')}};
+     try{Furo.Filmepage.declaration(p,creator,id);Furo.Filmepage.identification(p,{license,metadata});Furo.Filmepage.layout(spec,+form.elements.maxSide.value)}catch(err){status(err.message);return}
+     p.furIdentity=Object.fromEntries(['creatorId','creatorName','furTitle','synopsis','license','language','genres','keywords','rightsHolder','ratingSystem','rating','descriptors','assessment','authority','ratingReference','aiUse','credits'].map(k=>[k,el[k].value]));
      if(typeof window.showSaveFilePicker!=='function'){status('Filmepage requer navegador com gravação de arquivo local.');return}
      dialog.close();
      const controller=new AbortController();job=controller;open.disabled=true;cancel.hidden=false;
      let writer;
      try{
        const snapshot=JSON.parse(JSON.stringify(p));
-       const handle=await window.showSaveFilePicker({suggestedName:'animacao.sdp',types:[{description:'Filmepage SDP',accept:{'application/zip':['.sdp']}}]});
+       const handle=await window.showSaveFilePicker({suggestedName:'animacao.fur',types:[{description:'Filmepage FUR (SDP)',accept:{'application/zip':['.fur']}}]});
        writer=await handle.createWritable();
-       const manifest=await Furo.Filmepage.exportSDP(snapshot,{...opts,id,creator,maxSide:+form.elements.maxSide.value,signal:controller.signal,onProgress:({completed,total})=>status('Filmepage '+completed+'/'+total)},b=>writer.write(b));
+       const manifest=await Furo.Filmepage.exportSDP(snapshot,{...opts,id,creator,license,metadata,maxSide:+form.elements.maxSide.value,signal:controller.signal,onProgress:({completed,total})=>status('Filmepage '+completed+'/'+total)},b=>writer.write(b));
        if(controller.signal.aborted)throw new DOMException('Cancelado','AbortError');
        await writer.close();writer=null;status('Filmepage concluído: '+manifest.video.pages.length+' segundos/páginas; '+manifest.audio.length+' trilhas');
      }catch(err){if(writer)await writer.abort().catch(()=>{});status(err.name==='AbortError'?'Filmepage cancelado':'Falha: '+err.message)}
