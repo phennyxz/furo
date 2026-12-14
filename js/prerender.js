@@ -21,17 +21,18 @@ async function renderFrames(project,options={},consume){
   const spec=plan(project,options),{signal,onProgress=()=>{},createCanvas=canvasFactory,encode=png,trustedScripts=false}=options;
   checkAbort(signal);
   const p=JSON.parse(JSON.stringify(project));
-  const active=p.layers.filter(l=>!l.hidden&&l.start<spec.end&&l.end>=spec.start);
+  // Preserve off-window parents, controller targets and preceding transition frames.
+  const active=p.layers.filter(l=>!l.hidden&&(p.sequence||l.start<spec.end&&l.end>=spec.start));
   const used=new Set(active.map(l=>l.asset));
   if(!trustedScripts&&p.assets.some(a=>a.type==='script'&&used.has(a.id)))throw Error('Exportação contém scripts ativos; autorização explícita necessária');
-  p.layers=active.filter(l=>p.assets.find(a=>a.id===l.asset)?.type!=='audio');
+  p.layers=p.layers.filter(l=>p.assets.find(a=>a.id===l.asset)?.type!=='audio');
   const visual=new Set(p.layers.map(l=>l.asset));
   p.assets=p.assets.filter(a=>visual.has(a.id));
   const source=createCanvas(),output=createCanvas();
   output.width=spec.width;output.height=spec.height;
   const ctx=output.getContext('2d');
   if(!ctx)throw Error('Canvas de exportação indisponível');
-  const player=new core.Player(source,{trustedScripts});
+  const player=new core.Player(source,{trustedScripts,createCanvas});
   try{
     await player.load(p);
     if(player.errors.length)throw Error(player.errors.join('; '));
@@ -50,7 +51,7 @@ async function renderFrames(project,options={},consume){
       if(index%8===7)await new Promise(resolve=>setTimeout(resolve,0));
     }
     return spec;
-  }finally{player.pause();player.media.clear();player.scripts.clear();source.width=source.height=output.width=output.height=1}
+  }finally{player.pause();player.releaseTransitions();player.media.clear();player.scripts.clear();source.width=source.height=output.width=output.height=1}
 }
 const api={plan,renderFrames};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
