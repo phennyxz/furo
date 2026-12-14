@@ -22,7 +22,9 @@ function instantiate(p,rig,id){
  const am=new Map(rig.assets.map(a=>[a.id,fresh()])),lm=new Map(rig.layers.map(l=>[l.id,fresh()]));
  const assets=rig.assets.map(a=>({...clone(a),id:am.get(a.id)}));
  const layers=rig.layers.map(l=>({...clone(l),id:lm.get(l.id),asset:am.get(l.asset),parent:l.parent?lm.get(l.parent):null,start:0,end:p.duration,keys:[]}));
- const controllers=rig.controllers.map(c=>{const q={...clone(c),id:fresh(),targets:c.targets.map(x=>lm.get(x)),keys:[]};delete q.zone;return q});
+ const cm=new Map(rig.controllers.map(c=>[c.id,fresh()]));
+ for(const l of layers)if(l.mesh)for(const b of l.mesh.bindings)b.controller=cm.get(b.controller);
+ const controllers=rig.controllers.map(c=>{const q={...clone(c),id:cm.get(c.id),targets:c.targets.map(x=>lm.get(x)),keys:[]};delete q.zone;return q});
  const next={...p,assets:[...p.assets,...assets],layers:[...p.layers,...layers],controllers:[...(p.controllers||[]),...controllers]};F.validate(next);return {project:next,root:lm.get(rig.root)}
 }
 function pose(p,name,t){
