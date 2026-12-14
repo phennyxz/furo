@@ -18,11 +18,26 @@ function declaration(project,creator,id){
  if(typeof id!=='string'||id.length>160||!(/^[a-z0-9]+(?:[._-][a-z0-9]+)+$/).test(id))throw Error('ID SDP inválido');
  return {sdpVersion:'0.1',id,name:[...(project.name||'Filmepage')].slice(0,160).join(''),version:'1.0.0',kind:'asset',purpose:'Reprodução audiovisual declarativa',creator:{id:creator.id,name:creator.name},profiles:[{id:'furo.filmepage',version:'1.0.0',config:{manifest:'payload/filmepage.json'}}],requirements:{}}
 }
+function identification(project,options){
+ const license=options.license;
+ if(typeof license!=='string'||!license.trim()||[...license].length>200)throw Error('Licença explícita obrigatória (até 200 caracteres)');
+ const m=options.metadata;
+ const str=v=>typeof v==='string'&&!!v.trim();
+ const list=v=>Array.isArray(v)&&v.every(str);
+ if(!m||!str(m.title)||!str(m.synopsis)||!str(m.originalLanguage)||!list(m.genres)||!list(m.keywords)||!Array.isArray(m.credits)||!m.credits.every(c=>str(c.name)&&str(c.role))||!Array.isArray(m.classifications))throw Error('Identificação audiovisual incompleta');
+ if(!/^(und|[a-z]{2,8}(?:-[a-z0-9]{1,8})*)$/i.test(m.originalLanguage))throw Error('Idioma inválido');
+ for(const c of m.classifications){if(!str(c.system)||!str(c.rating)||!list(c.descriptors)||!['self-declared','authority-assigned'].includes(c.assessment)||c.assessment==='authority-assigned'&&(!str(c.authority)||!str(c.reference)))throw Error('Classificação inválida')}
+ if(m.subtitles?.length)throw Error('Exportação de legendas ainda indisponível');
+ const metadata={title:m.title,synopsis:m.synopsis,genres:m.genres,keywords:m.keywords,originalLanguage:m.originalLanguage,credits:m.credits.map(c=>({name:c.name,role:c.role})),classifications:m.classifications.map(c=>{const out={system:c.system,rating:c.rating,assessment:c.assessment,descriptors:c.descriptors};for(const k of ['territory','authority','reference'])if(str(c[k]))out[k]=c[k];return out})};
+ if(str(m.rightsHolder))metadata.rightsHolder=m.rightsHolder;
+ if(m.provenance){if(!['declared','none','unknown'].includes(m.provenance.aiUse))throw Error('Proveniência inválida');metadata.provenance={aiUse:m.provenance.aiUse};if(list(m.provenance.tools))metadata.provenance.tools=m.provenance.tools;if(str(m.provenance.source))metadata.provenance.source=m.provenance.source}
+ return {license:license.trim(),metadata};
+}
 const audioTypes={'audio/wav':'wav','audio/x-wav':'wav','audio/mpeg':'mp3','audio/ogg':'ogg','audio/webm':'webm','audio/mp4':'m4a','audio/aac':'aac','audio/flac':'flac'};
 function audioPlan(project,spec){
  const assets=new Map(project.assets.map(a=>[a.id,a])),tracks=[];
  for(const l of project.layers){
-  const a=assets.get(l.asset);if(l.hidden||a?.type!=='audio'||l.start>=spec.end||l.end<=spec.start)continue;
+  const a=assets.get(l.asset);if(l.hidden||a?.type!=='audio'||l.end<=l.start||l.start>=spec.end||l.end<=spec.start)continue;
   const m=/^data:(audio\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(a.data);
   if(!m||!audioTypes[m[1].toLowerCase()])throw Error('Formato de áudio não suportado: '+a.name);
   const mime=m[1].toLowerCase(),start=Math.max(l.start,spec.start),end=Math.min(l.end,spec.end);
@@ -32,7 +47,8 @@ function audioPlan(project,spec){
 }
 async function exportSDP(project,options,write){
  const spec=pre.plan(project,options),grid=layout(spec,options.maxSide),signal=options.signal;
- const meta=declaration(project,options.creator,options.id),tracks=audioPlan(project,spec);
+ const identificationData=identification(project,options);
+ const meta={...declaration(project,options.creator,options.id),license:identificationData.license},tracks=audioPlan(project,spec);
  const writer=new zip.Writer(write),files=[],pages=[];
  const maxBytes=options.maxBytes??1073741824;
  if(!Number.isSafeInteger(maxBytes)||maxBytes<1024||maxBytes>0xffffff00)throw Error('Limite de envelope inválido');
@@ -70,7 +86,7 @@ async function exportSDP(project,options,write){
    const bytes=Uint8Array.from(atob(t.base64),c=>c.charCodeAt(0));await add(t.path,bytes);
    const {asset,base64,path,...info}=t;audio.push({file:path,...info})
   }
-  const manifest={format:'filmepage',version:'1.0.0',durationMs:(spec.end-spec.start)*1000,video:{width:spec.width,height:spec.height,fps:spec.fps,alpha:spec.alpha,frameCount:spec.count,pageDurationMs:1000,pages},audio,loop:false};
+  const manifest={format:'filmepage',version:'1.0.0',durationMs:(spec.end-spec.start)*1000,metadata:identificationData.metadata,video:{width:spec.width,height:spec.height,fps:spec.fps,alpha:spec.alpha,frameCount:spec.count,pageDurationMs:1000,pages},audio,loop:false};
   await add('payload/filmepage.json',json(manifest));
   files.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
   await add('integrity.json',json({sdpVersion:'0.1',algorithm:'sha256',files}),false);
@@ -80,6 +96,6 @@ async function exportSDP(project,options,write){
   await writer.finish();return manifest
  }finally{if(canvas)canvas.width=canvas.height=1}
 }
-const api={layout,declaration,audioPlan,exportSDP};
+const api={layout,declaration,identification,audioPlan,exportSDP};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else g.Furo.Filmepage=api;
 })(typeof window!=='undefined'?window:globalThis);
