@@ -1,0 +1,9 @@
+{
+  "name": "furo-animation-studio",
+  "version": "1.1.0-beta.1",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build-runtime.cjs"
+  }
+}

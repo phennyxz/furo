@@ -1,0 +1,7 @@
+# FUR-004C — Áudio multitrilha
+
+Mixer Web Audio integrado ao transporte visual. As trilhas selecionadas são lidas pelo Archive (CRC e SHA-256) e decodificadas antes da reprodução; não há streaming de áudio segmentado nesta versão. Grupos alternativos selecionam a primeira trilha por padrão ou audioOptions.choices[group]=file. Trilhas sem grupo são simultâneas.
+
+O agendamento usa o relógio AudioContext, com início, deslocamento de fonte e duração do manifesto. O relógio visual monotônico é reancorado ao iniciar, reiniciar em loop ou retornar de buffering. Pausa, seek, stop e descarte interrompem fontes; play recria fontes no instante corrente. Volume mestre e multiplicadores de ganho por trilha: setVolume(0..1), setTrackVolume(file,0..1). A prévia oferece controles correspondentes.
+
+Limites: orçamento estimado de 128 MiB de áudio PCM retido, separado do cache visual; decodificação de um arquivo pode alocar memória temporária antes da checagem. Áudio original é decodificado integralmente e pode falhar por codec, duração ou orçamento. Autoplay requer gesto do usuário. Sincronização usa relógios monotônicos distintos, reancorados em transições, sem correção contínua de deriva; não garante sincronismo amostra a amostra com a imagem. Não há limiter de mixagem. Testes simulados adicionados; testes reais de navegador, latência e codecs pendentes. FUR-004D consolidará integração e distribuição.

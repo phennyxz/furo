@@ -1,0 +1,8 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {Cutscene}=require('../js/filmepage-host');
+function fixture(){const events=[];let options;const player={state:'paused',async load(){return true},setLoop(v){assert.equal(v,false)},async play(){this.state='playing';return true},dispose(){events.push('dispose')}};const host=new Cutscene({}, {createPlayer:(c,o)=>{options=o;return player},suspend:()=>events.push('suspend'),restore:()=>events.push('restore'),onFinish:e=>events.push(e.reason)});return {host,events,player,end:()=>options.onEnd(),error:()=>options.onError(Error('failed'))}}
+test('natural end restores exactly once',async()=>{const f=fixture();await f.host.prepare({});assert.deepEqual(f.events,[]);await f.host.play();f.end();f.host.cancel();assert.deepEqual(f.events,['suspend','dispose','restore','ended'])});
+test('cancel while active restores',async()=>{const f=fixture();await f.host.prepare({});await f.host.play();f.host.cancel();assert.deepEqual(f.events,['suspend','dispose','restore','cancelled'])});
+test('failure before play does not restore controls never suspended',async()=>{const f=fixture();f.player.load=async()=>{throw Error('bad')};await assert.rejects(f.host.prepare({}),/bad/);assert.deepEqual(f.events,['dispose','error'])});
+test('runtime error restores controls',async()=>{const f=fixture();await f.host.prepare({});await f.host.play();f.error();assert.deepEqual(f.events,['suspend','dispose','restore','error'])});
+test('cancel pending load ignores late result',async()=>{const f=fixture();let release;f.player.load=()=>new Promise(r=>release=r);const pending=f.host.prepare({});f.host.cancel();release(true);assert.equal(await pending,false);assert.deepEqual(f.events,['dispose','cancelled'])});

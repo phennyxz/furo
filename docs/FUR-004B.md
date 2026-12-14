@@ -1,0 +1,7 @@
+# FUR-004B — Reprodução visual
+
+Player experimental em Canvas 2D, sobre FUR-004A. Abre arquivo local, decodifica apenas atlas PNG selecionados após verificação, recorta células, usa relógio monotônico e requestAnimationFrame. API: new Furo.FilmepagePlayer(canvas, options), await load(file), await play(), pause(), await seek(ms), await stop(), setLoop(bool), dispose(). Tempos em milissegundos. Estados idle/loading/buffering/paused/playing/ended/error/disposed; callbacks onFrame(t,info), onState(s), onEnd(), onError(error).
+
+Cache LRU por atlas com orçamento estimado RGBA de 128 MiB por padrão, configurável. Pré-carrega próximo atlas quando cabe sem expulsar o atual; lê sob demanda quando necessário; libera ImageBitmap na expulsão e descarte. Uma decodificação em curso por instância. O orçamento não inclui canvas, bytes compactados, buffers do navegador ou memória interna do decodificador. Durante leitura sob demanda o relógio é reancorado ao instante solicitado; sem áudio nesta etapa. FPS do manifesto determina seleção de quadro; renderização pode pular quadros quando o dispositivo não acompanha.
+
+Prévia independente: filmepage-preview.html, com abertura de FUR, metadados, play/pause/stop/seek/loop e cache estimado. Não é ainda o player audiovisual final. Restrições do leitor FUR-004A continuam aplicáveis. Não houve integração real com Azimute. Testes de unidade com relógio/arquivo/decodificador simulados adicionados; validação real de navegador pendente. FUR-004C adicionará trilhas sincronizadas.

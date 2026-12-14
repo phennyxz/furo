@@ -37,3 +37,7 @@ Scripts importados são armazenados como texto e NÃO executam no editor. O play
 ## Limitações
 
 Sem exportação MP4/WebM, rig esqueletal, máscara de recorte, edição de áudio avançada, múltiplas tomadas como objetos independentes ou integração pronta com Azimute. Áudio depende das políticas de autoplay do navegador. Projetos grandes ocupam memória; salve backups. Não há autosave. Grade regular de sprites. Testes unitários: `node tests/player.test.js`.
+
+## Runtime FUR v1.1 (experimental)
+
+`npm test` executa a suíte Node; `npm run build` gera `dist/furo-runtime.js` para inclusão em jogos. Veja [FUR-004D](docs/FUR-004D.md). O player `.fur` utiliza milissegundos e difere do player de projeto `.furo` (segundos). A validação em navegador e integração real com Azimute continuam pendentes.
