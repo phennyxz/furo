@@ -1,0 +1,22 @@
+name: Furo runtime
+on:
+  pull_request:
+  push:
+    branches: [main, feature/fur-001-prerender]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: npm run build
+      - run: node --check dist/furo-runtime.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: furo-runtime
+          path: dist/furo-runtime.js
