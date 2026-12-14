@@ -33,7 +33,7 @@ class FilmepagePlayer{
   if(cost>this.maxCacheBytes)throw Error('Atlas excede orçamento de cache');
   while(this.bytes+cost>this.maxCacheBytes){const [key,e]=this.cache.entries().next().value;this.cache.delete(key);this.bytes-=e.cost;e.bitmap.close()}
   const task=(async()=>{
-   const f=await a.readFrame(info.frame*1000/a.manifest.video.fps+1e-8);
+   const f=await a.readFrame(Math.min(a.manifest.durationMs,info.frame*1000/a.manifest.video.fps+1e-8));
    if(gen!==this.generation)return null;
    const bitmap=await this.decode(f.bytes);
    if(gen!==this.generation){bitmap.close();return null}
@@ -51,7 +51,7 @@ class FilmepagePlayer{
   if(this.pending||!this.archive)return;
   const v=this.archive.manifest.video,p=v.pages[info.page],i=p.atlases.findIndex(a=>a.file===info.file),next=p.atlases[i+1]||v.pages[info.page+1]?.atlases[0]||(this.loop?v.pages[0].atlases[0]:null);
   if(!next||this.cache.has(next.file))return;
-  const target=this.archive.at(next.firstFrame*1000/v.fps+1e-8);
+  const target=this.archive.at(Math.min(this.durationMs,next.firstFrame*1000/v.fps+1e-8));
   if(this.bytes+target.atlasWidth*target.atlasHeight*4>this.maxCacheBytes)return;
   this.ensure(target).catch(()=>{}); // demand read reports failures
  }
@@ -75,6 +75,7 @@ class FilmepagePlayer{
   if(ended&&this.loop){t=0;ended=false;this.origin=this.now()}else t=Math.min(t,this.durationMs);
   const info=this.archive.at(t);
   let entry=this.cache.get(info.file);
+  if(entry){this.cache.delete(info.file);this.cache.set(info.file,entry)}
   if(!entry){
    this.stateTo('buffering');entry=await this.ensure(info);
    if(op!==this.operation||!entry)return;
