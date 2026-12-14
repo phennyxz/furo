@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id),uid=()=>crypto.randomUUID?.()||Math.random().toString(36).slice(2),blank=()=>({format:'furo',version:1,name:'Nova animação',width:960,height:540,duration:10,background:'#242936',assets:[],layers:[],camera:[]});let p=blank(),selected=null,drag=null;const status=s=>$('status').textContent=s;
-const player=new Furo.Player($('canvas'),{onFrame:t=>{ $('seek').value=t;$('clock').value=t.toFixed(2)+' / '+p.duration.toFixed(2)+' s';document.querySelectorAll('.playhead').forEach(e=>e.style.left=100*t/p.duration+'%');$('play').textContent=player.playing?'Ⅱ Pausar':'▶ Reproduzir'},onEnd:()=>status('Animação concluída')});
+const player=new Furo.Player($('canvas'),{onFrame:t=>{ $('seek').value=t;$('clock').value=t.toFixed(2)+' / '+p.duration.toFixed(2)+' s';document.querySelectorAll('.playhead').forEach(e=>e.style.left=100*t/p.duration+'%');$('play').textContent=player.playing?'Ⅱ Pausar':'▶ Reproduzir';if(!player.playing)rigOverlay(t)},onEnd:()=>status('Animação concluída')});
 const asset=id=>p.assets.find(a=>a.id===id),layer=()=>p.layers.find(l=>l.id===selected),keys=()=>selected==='camera'?p.camera:layer()?.keys;function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function field(root,label,value,change,type='text',opts={}){const l=document.createElement('label');l.textContent=label;let i=document.createElement(type==='select'?'select':'input');if(type==='select'){for(const v of opts.values){const o=document.createElement('option');o.value=v;o.textContent=v;i.append(o)}}else i.type=type;for(const [k,v] of Object.entries(opts))if(k!=='values')i[k]=v;if(type==='checkbox')i.checked=!!value;else i.value=value??'';i.onchange=()=>{let v=type==='checkbox'?i.checked:type==='number'?Number(i.value):i.value;if(type==='number'&&(!i.value||!i.checkValidity()||!Number.isFinite(v))){i.value=value;return}change(v)};l.append(i);root.append(l);return i}function button(root,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;root.append(b);return b}function refresh(){library();layers();inspector();tracks();player.render()}
 async function reload(t=0){await player.load(p);player.seek(t);refresh();status(player.errors.length?player.errors.join('; '):'Projeto carregado')}
@@ -15,7 +15,7 @@ function rigInspector(root,l){
  const parent=document.createElement('select'),none=document.createElement('option');none.value='';none.textContent='Sem pai';parent.append(none);
  for(const q of p.layers.filter(q=>q!==l&&asset(q.asset)?.type==='image')){const o=document.createElement('option');o.value=q.id;o.textContent=q.name;parent.append(o)}
  parent.value=l.parent||'';parent.onchange=()=>rigEdit(()=>{l.parent=parent.value||null});const label=document.createElement('label');label.textContent='Camada pai (coordenadas locais)';label.append(parent);root.append(label);
- button(root,'Marcar pivô no palco',()=>{rigMode={type:'pivot',id:l.id};status('Clique no ponto de articulação da imagem')});
+ button(root,'Marcar pivô no palco',()=>{player.pause();rigMode={type:'pivot',id:l.id};status('Clique no ponto de articulação da imagem')});
  const list=p.controllers||[];
  for(const c of list.filter(c=>c.targets.includes(l.id))){
   const box=document.createElement('fieldset'),title=document.createElement('legend');title.textContent=c.name||c.type;box.append(title);root.append(box);
@@ -28,17 +28,25 @@ function rigInspector(root,l){
    input.onchange=()=>refresh()
   }
   button(box,'Excluir keyframe atual',()=>{c.keys=c.keys.filter(k=>Math.abs(k.time-player.time)>=.005);refresh()});
-  button(box,'Desenhar zona poligonal',()=>{rigMode={type:'zone',id:c.id,points:[]};status('Clique nos vértices; finalize no botão da zona.')});
+  button(box,'Desenhar zona poligonal',()=>{player.pause();rigMode={type:'zone',id:c.id,points:[]};status('Clique nos vértices; finalize no botão da zona.')});
   button(box,'Finalizar zona',()=>{if(rigMode?.type!=='zone'||rigMode.id!==c.id||rigMode.points.length<3){status('Marque pelo menos três vértices');return}const points=rigMode.points.slice();rigMode=null;rigEdit(()=>{c.zone=points;const pose=Furo.rigAt(p,player.time);c.targets=p.layers.filter(q=>asset(q.asset)?.type==='image').filter(q=>{const m=pose.get(q.id).matrix,im=player.media.get(q.asset);const x=(im?.width||0)/2,y=(im?.height||0)/2;return Furo.contains(points,m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5])}).map(q=>q.id);if(!c.targets.length)throw Error('Nenhuma camada na zona')})});
   button(box,'Excluir controlador',()=>{p.controllers=p.controllers.filter(q=>q!==c);refresh()})
  }
  for(const type of ['lever','slider','xy'])button(root,'+ '+({lever:'Alavanca',slider:'Slider',xy:'Controle XY'}[type]),()=>rigEdit(()=>{(p.controllers??=[]).push({id:uid(),name:type,type,targets:[l.id],min:type==='lever'?-180:-200,max:type==='lever'?180:200,value:0,angle:0,minY:-200,maxY:200,valueY:0,keys:[]})}));
 }
 let rigMode=null;
+function rigOverlay(t){
+ const l=layer(),c=player.ctx,cam=Furo.sample(p.camera,t,{x:0,y:0,zoom:1});if(!l||asset(l.asset)?.type!=='image')return;
+ const pose=Furo.rigAt(p,t).get(l.id),m=pose.matrix,q=l.pivot||{x:0,y:0},z=Math.max(.01,cam.zoom);
+ c.save();c.setTransform(1,0,0,1,0,0);c.translate(p.width/2,p.height/2);c.scale(z,z);c.translate(-p.width/2-cam.x,-p.height/2-cam.y);
+ const polys=(p.controllers||[]).filter(a=>a.targets.includes(l.id)&&a.zone).map(a=>a.zone);if(rigMode?.type==='zone'&&rigMode.points.length)polys.push(rigMode.points);
+ for(const poly of polys){c.beginPath();poly.forEach((v,i)=>i?c.lineTo(v.x,v.y):c.moveTo(v.x,v.y));if(poly.length>=3)c.closePath();c.strokeStyle='#54d5a5';c.fillStyle='#54d5a522';c.lineWidth=2/z;c.stroke();if(poly.length>=3)c.fill();for(const v of poly){c.beginPath();c.arc(v.x,v.y,4/z,0,Math.PI*2);c.fillStyle='#54d5a5';c.fill()}}
+ c.translate(cam.x*(1-(l.parallax??1)),cam.y*(1-(l.parallax??1)));c.beginPath();c.arc(m[0]*q.x+m[2]*q.y+m[4],m[1]*q.x+m[3]*q.y+m[5],6/z,0,Math.PI*2);c.strokeStyle='#ffcb63';c.lineWidth=2/z;c.stroke();c.restore()
+}
 function rigPoint(e){const r=e.currentTarget.getBoundingClientRect(),cam=Furo.sample(p.camera,player.time,{x:0,y:0,zoom:1});return {x:((e.clientX-r.left)*p.width/r.width-p.width/2)/cam.zoom+p.width/2,y:((e.clientY-r.top)*p.height/r.height-p.height/2)/cam.zoom+p.height/2,cam}}
 function rigClick(e){
  if(!rigMode)return false;const q=rigPoint(e);
- if(rigMode.type==='zone'){if(rigMode.points.length<128)rigMode.points.push({x:q.x+q.cam.x,y:q.y+q.cam.y});status('Zona: '+rigMode.points.length+' vértices');return true}
+ if(rigMode.type==='zone'){if(rigMode.points.length<128)rigMode.points.push({x:q.x+q.cam.x,y:q.y+q.cam.y});status('Zona: '+rigMode.points.length+' vértices');player.render();return true}
  const l=p.layers.find(l=>l.id===rigMode.id);rigMode=null;if(!l)return true;
  const m=Furo.rigAt(p,player.time).get(l.id).matrix,det=m[0]*m[3]-m[1]*m[2];if(Math.abs(det)<1e-9){status('Transformação singular');return true}
  const x=q.x+q.cam.x*(l.parallax??1)-m[4],y=q.y+q.cam.y*(l.parallax??1)-m[5];
