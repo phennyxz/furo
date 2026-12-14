@@ -14,6 +14,25 @@
      try{download('animacao.mjs',Furo.Export.moduleSource(p),'text/javascript');dialog.close();status('Módulo exportado: projeto integral, scripts desativados.')}catch(err){status(err.message)}
      return;
    }
+   if(format==='filmepage'){
+     const creator={id:form.elements.creatorId.value.trim(),name:form.elements.creatorName.value.trim()};
+     const id='filmepage.'+crypto.randomUUID();
+     try{Furo.Filmepage.declaration(p,creator,id);Furo.Filmepage.layout(spec,+form.elements.maxSide.value)}catch(err){status(err.message);return}
+     if(typeof window.showSaveFilePicker!=='function'){status('Filmepage requer navegador com gravação de arquivo local.');return}
+     dialog.close();
+     const controller=new AbortController();job=controller;open.disabled=true;cancel.hidden=false;
+     let writer;
+     try{
+       const snapshot=JSON.parse(JSON.stringify(p));
+       const handle=await window.showSaveFilePicker({suggestedName:'animacao.sdp',types:[{description:'Filmepage SDP',accept:{'application/zip':['.sdp']}}]});
+       writer=await handle.createWritable();
+       const manifest=await Furo.Filmepage.exportSDP(snapshot,{...opts,id,creator,maxSide:+form.elements.maxSide.value,signal:controller.signal,onProgress:({completed,total})=>status('Filmepage '+completed+'/'+total)},b=>writer.write(b));
+       if(controller.signal.aborted)throw new DOMException('Cancelado','AbortError');
+       await writer.close();writer=null;status('Filmepage concluído: '+manifest.video.pages.length+' segundos/páginas; '+manifest.audio.length+' trilhas');
+     }catch(err){if(writer)await writer.abort().catch(()=>{});status(err.name==='AbortError'?'Filmepage cancelado':'Falha: '+err.message)}
+     finally{job=null;open.disabled=false;cancel.hidden=true}
+     return;
+   }
    dialog.close();
    if(typeof window.showDirectoryPicker!=='function'){status('Exportação para pasta indisponível neste navegador. API de pré-renderização disponível.');return}
    const controller=new AbortController();job=controller;open.disabled=true;cancel.hidden=false;
