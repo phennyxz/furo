@@ -1,24 +1,26 @@
-/* FUR-004B: visual-only playback with bounded decoded atlas cache. */
+/* FUR-004B: audiovisual playback with bounded decoded atlas cache. */
 (function(g){
 'use strict';
 const {Archive}=typeof module!=='undefined'&&module.exports?require('./fur-reader'):g.Furo.FurReader;
+const {Mixer}=typeof module!=='undefined'&&module.exports?require('./filmepage-audio'):g.Furo.FilmepageAudio;
 class FilmepagePlayer{
- constructor(canvas,{maxCacheBytes=134217728,onFrame=()=>{},onState=()=>{},onEnd=()=>{},onError=()=>{},openArchive=async file=>new Archive(file).open(),decode=bytes=>createImageBitmap(new Blob([bytes],{type:'image/png'})),now=()=>performance.now(),request=fn=>requestAnimationFrame(fn),cancel=id=>cancelAnimationFrame(id)}={}){
+ constructor(canvas,{maxCacheBytes=134217728,audioOptions={},mixer=new Mixer(audioOptions),onFrame=()=>{},onState=()=>{},onEnd=()=>{},onError=()=>{},openArchive=async file=>new Archive(file).open(),decode=bytes=>createImageBitmap(new Blob([bytes],{type:'image/png'})),now=()=>performance.now(),request=fn=>requestAnimationFrame(fn),cancel=id=>cancelAnimationFrame(id)}={}){
   if(!Number.isSafeInteger(maxCacheBytes)||maxCacheBytes<1)throw Error('Limite de cache inválido');
   this.canvas=canvas;this.ctx=canvas.getContext('2d');if(!this.ctx)throw Error('Canvas 2D indisponível');
-  Object.assign(this,{maxCacheBytes,onFrame,onState,onEnd,onError,openArchive,decode,now,request,cancel});
+  Object.assign(this,{mixer,maxCacheBytes,onFrame,onState,onEnd,onError,openArchive,decode,now,request,cancel});
   this.cache=new Map();this.pending=null;this.bytes=0;this.generation=0;this.operation=0;this.timeMs=0;this.loop=false;this.state='idle';this.raf=null;this.archive=null;this.disposed=false;this.lastFrame=-1
  }
  get durationMs(){return this.archive?.manifest.durationMs??0}
  get cacheInfo(){return {entries:this.cache.size,decodedBytes:this.bytes,limit:this.maxCacheBytes}}
  stateTo(s){if(this.state!==s){this.state=s;this.onState(s)}}
  clearCache(){for(const e of this.cache.values())e.bitmap.close();this.cache.clear();this.bytes=0}
- halt(){this.operation++;if(this.raf!==null)this.cancel(this.raf);this.raf=null}
- reset(){this.halt();this.generation++;this.clearCache();this.archive=null;this.timeMs=0;this.lastFrame=-1;this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
+ halt(){this.mixer.stop();this.operation++;if(this.raf!==null)this.cancel(this.raf);this.raf=null}
+ reset(){this.halt();this.mixer.reset();this.generation++;this.clearCache();this.archive=null;this.timeMs=0;this.lastFrame=-1;this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height)}
  async load(file){
   if(this.disposed)throw Error('Player descartado');
   this.reset();const gen=this.generation;this.stateTo('loading');
   try{const a=await this.openArchive(file);if(gen!==this.generation)return false;
+   if(!await this.mixer.prepare(a)||gen!==this.generation)return false;
    this.archive=a;this.canvas.width=a.manifest.video.width;this.canvas.height=a.manifest.video.height;this.loop=a.manifest.loop;
    const success=await this.seek(0);return success&&gen===this.generation
   }catch(e){if(gen!==this.generation)return false;this.fail(e);throw e}
@@ -65,32 +67,38 @@ class FilmepagePlayer{
  async play(){
   if(!this.archive||this.disposed||['playing','buffering','loading','error'].includes(this.state))return false;
   if(this.timeMs>=this.durationMs){if(!await this.seek(0))return false}
-  this.halt();const op=this.operation;this.origin=this.now()-this.timeMs;this.stateTo('playing');
+  this.halt();const op=this.operation;this.stateTo('buffering');
+  try{await this.mixer.unlock();if(op!==this.operation)return false;this.mixer.start(this.timeMs)}catch(e){if(op===this.operation){this.fail(e);throw e}return false}
+  this.origin=this.now()-this.timeMs;this.stateTo('playing');
   if(op===this.operation)this.schedule(op);return true
  }
  schedule(op){this.raf=this.request(()=>{this.raf=null;this.tick(op).catch(e=>{if(op===this.operation)this.fail(e)})})}
  async tick(op){
   if(op!==this.operation||this.state!=='playing')return;
   let t=Math.max(this.timeMs,this.now()-this.origin),ended=t>=this.durationMs;
-  if(ended&&this.loop){t=0;ended=false;this.origin=this.now()}else t=Math.min(t,this.durationMs);
+  let restart=false;
+  if(ended&&this.loop){t=0;ended=false;restart=true;this.mixer.stop()}else t=Math.min(t,this.durationMs);
   const info=this.archive.at(t);
   let entry=this.cache.get(info.file);
   if(entry){this.cache.delete(info.file);this.cache.set(info.file,entry)}
   if(!entry){
-   this.stateTo('buffering');entry=await this.ensure(info);
+   this.mixer.stop();this.stateTo('buffering');entry=await this.ensure(info);
    if(op!==this.operation||!entry)return;
-   this.origin=this.now()-t;this.stateTo('playing')
+   restart=true;this.stateTo('playing')
   }
   if(op!==this.operation)return;
+  if(restart&&!ended){this.mixer.start(t);this.origin=this.now()-t}
   if(info.frame!==this.lastFrame)this.draw(info,entry);
   this.timeMs=t;this.onFrame(t,info);
   if(op!==this.operation)return;
-  if(ended){this.stateTo('ended');this.onEnd();return}
+  if(ended){this.mixer.stop();this.stateTo('ended');this.onEnd();return}
   this.prefetch(info);this.schedule(op)
  }
  pause(){if(!this.archive||this.disposed||this.state==='error')return;this.halt();this.stateTo('paused')}
  stop(){return this.seek(0)}
  setLoop(value){this.loop=!!value}
+ setVolume(value){this.mixer.setVolume(value)}
+ setTrackVolume(file,value){this.mixer.setTrackVolume(file,value)}
  dispose(){if(this.disposed)return;this.disposed=true;this.reset();this.stateTo('disposed')}
 }
 if(typeof module!=='undefined'&&module.exports)module.exports={FilmepagePlayer};else g.Furo.FilmepagePlayer=FilmepagePlayer;
