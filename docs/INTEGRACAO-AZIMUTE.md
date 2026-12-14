@@ -46,3 +46,7 @@ HTML exportado disponibiliza window.furoPlayer e emite furo:end na própria jane
 ## Primeiro caso de uso
 
 Prólogo de Gatinho a Passeio: fundos da casa de Ana com arquitetura fixa; Sardas (gato branco e laranja), Stur (rato branco) e Ana como sprites independentes. Perseguição na sala/cozinha, seguida da fala de Ana sobre duas semanas na colônia de férias. O projeto de animação final ainda não foi produzido.
+
+## Runtime Filmepage v1.1
+
+Para cutscenes pré-renderizadas `.fur`, utilize `Furo.FilmepageHost.Cutscene` e o contrato de [FUR-004D](FUR-004D.md). Prepare o Blob antes do gesto; chame play no gesto; cancel encerra e restaura controles. Para quadros ambientais, use `Furo.FilmepagePlayer` diretamente. Não confundir segundos do legado `.furo` com milissegundos de `.fur`.
